@@ -70,6 +70,14 @@ public class FlinkWriteOptions {
   public static final ConfigOption<Integer> UPSERT_RECORD_INDEX_SHARDS =
       ConfigOptions.key("upsert-record-index-shards").intType().defaultValue(10);
 
+  // POC: entries per writer subtask in the iceberg-record-index-cached cache
+  public static final ConfigOption<Integer> UPSERT_RECORD_INDEX_CACHE_SIZE =
+      ConfigOptions.key("upsert-record-index-cache-size").intType().defaultValue(500_000);
+
+  // POC: time to live of a cached entry, in milliseconds; 0 or less keeps entries until evicted
+  public static final ConfigOption<Long> UPSERT_RECORD_INDEX_CACHE_TTL_MS =
+      ConfigOptions.key("upsert-record-index-cache-ttl-ms").longType().defaultValue(600_000L);
+
   // POC: what an index-dv writer does when restored state is behind the table; "fail" or "rebuild"
   public static final ConfigOption<String> UPSERT_STALE_RESTORE =
       ConfigOptions.key("upsert-stale-restore").stringType().defaultValue("fail");

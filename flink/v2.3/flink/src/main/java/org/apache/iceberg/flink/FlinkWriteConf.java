@@ -129,9 +129,27 @@ public class FlinkWriteConf {
             .flinkConfig(FlinkWriteOptions.UPSERT_RECORD_INDEX_SHARDS)
             .defaultValue(FlinkWriteOptions.UPSERT_RECORD_INDEX_SHARDS.defaultValue())
             .parse();
+    int cacheSize =
+        confParser
+            .intConf()
+            .option(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_SIZE.key())
+            .flinkConfig(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_SIZE)
+            .defaultValue(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_SIZE.defaultValue())
+            .parse();
+    long cacheTtlMillis =
+        confParser
+            .longConf()
+            .option(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_TTL_MS.key())
+            .flinkConfig(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_TTL_MS)
+            .defaultValue(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_TTL_MS.defaultValue())
+            .parse();
     RecordIndexStores.Kind kind = RecordIndexStores.Kind.fromMode(mode);
     return new RecordIndexStores.Config(
-        kind != null ? kind : RecordIndexStores.Kind.FLINK_STATE, dvPointer, shards);
+        kind != null ? kind : RecordIndexStores.Kind.FLINK_STATE,
+        dvPointer,
+        shards,
+        cacheSize,
+        cacheTtlMillis);
   }
 
   /** POC: whether an index-dv writer rebuilds its index when restored state is behind the table. */

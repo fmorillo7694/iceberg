@@ -39,7 +39,8 @@ public final class RecordIndexStores {
   /** Where the index lives, chosen by {@code upsert-mode}. */
   public enum Kind {
     FLINK_STATE("index-dv"),
-    ICEBERG_RECORD_INDEX("iceberg-record-index");
+    ICEBERG_RECORD_INDEX("iceberg-record-index"),
+    ICEBERG_RECORD_INDEX_CACHED("iceberg-record-index-cached");
 
     private final String mode;
 
@@ -74,11 +75,15 @@ public final class RecordIndexStores {
     private final Kind kind;
     private final boolean dvPointer;
     private final int shards;
+    private final int cacheSize;
+    private final long cacheTtlMillis;
 
-    public Config(Kind kind, boolean dvPointer, int shards) {
+    public Config(Kind kind, boolean dvPointer, int shards, int cacheSize, long cacheTtlMillis) {
       this.kind = kind;
       this.dvPointer = dvPointer;
       this.shards = shards;
+      this.cacheSize = cacheSize;
+      this.cacheTtlMillis = cacheTtlMillis;
     }
 
     public Kind kind() {
@@ -95,6 +100,8 @@ public final class RecordIndexStores {
           .add("kind", kind)
           .add("dvPointer", dvPointer)
           .add("shards", shards)
+          .add("cacheSize", cacheSize)
+          .add("cacheTtlMillis", cacheTtlMillis)
           .toString();
     }
   }
@@ -127,6 +134,11 @@ public final class RecordIndexStores {
                   context.getKeyedStateStore(), backend, stateName, config.dvPointer);
           case ICEBERG_RECORD_INDEX ->
               fileStore(config, context, stateName, taskInfo, pathOf, idOf);
+          case ICEBERG_RECORD_INDEX_CACHED ->
+              new CachedRecordIndexStore(
+                  fileStore(config, context, stateName, taskInfo, pathOf, idOf),
+                  config.cacheSize,
+                  config.cacheTtlMillis);
         };
     return new TimedRecordIndexStore(store);
   }
