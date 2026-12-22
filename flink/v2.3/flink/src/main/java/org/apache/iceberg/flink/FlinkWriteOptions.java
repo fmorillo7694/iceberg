@@ -62,6 +62,10 @@ public class FlinkWriteOptions {
   public static final ConfigOption<String> UPSERT_MODE =
       ConfigOptions.key("upsert-mode").stringType().defaultValue("equality-delete");
 
+  // POC: whether index entries carry a (stand-in) DV pointer, to measure its size
+  public static final ConfigOption<Boolean> UPSERT_RECORD_INDEX_DV_POINTER =
+      ConfigOptions.key("upsert-record-index-dv-pointer").booleanType().defaultValue(false);
+
   // POC: what an index-dv writer does when restored state is behind the table; "fail" or "rebuild"
   public static final ConfigOption<String> UPSERT_STALE_RESTORE =
       ConfigOptions.key("upsert-stale-restore").stringType().defaultValue("fail");

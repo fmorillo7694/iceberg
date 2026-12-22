@@ -116,7 +116,8 @@ class IndexDvTopology {
                     conf.targetDataFileSize(),
                     writeProperties,
                     bootstrapSnapshotId,
-                    conf.upsertRebuildOnStaleRestore()))
+                    conf.upsertRebuildOnStaleRestore(),
+                    conf.recordIndexConfig()))
             .setParallelism(writerParallelism);
     SingleOutputStreamOperator<FlinkWriteResult> dvStream =
         dataStream

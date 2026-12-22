@@ -19,15 +19,19 @@
 package org.apache.iceberg.flink;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.apache.flink.annotation.Experimental;
 import org.apache.flink.configuration.ReadableConfig;
 import org.apache.iceberg.DistributionMode;
 import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.TableProperties;
+import org.apache.iceberg.flink.sink.recordindex.RecordIndexStores;
 import org.apache.iceberg.flink.sink.shuffle.StatisticsType;
+import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 
 /**
  * A class for common Iceberg configs for Flink writes.
@@ -88,13 +92,39 @@ public class FlinkWriteConf {
             .flinkConfig(FlinkWriteOptions.UPSERT_MODE)
             .defaultValue(FlinkWriteOptions.UPSERT_MODE.defaultValue())
             .parse();
-    return switch (mode.toLowerCase(Locale.ROOT)) {
-      case "index-dv" -> true;
-      case "equality-delete" -> false;
-      default ->
-          throw new IllegalArgumentException(
-              "Invalid upsert-mode: " + mode + ", expected 'equality-delete' or 'index-dv'");
-    };
+    if (RecordIndexStores.Kind.fromMode(mode) != null) {
+      return true;
+    }
+
+    Preconditions.checkArgument(
+        "equality-delete".equals(mode.toLowerCase(Locale.ROOT)),
+        "Invalid upsert-mode: %s, expected 'equality-delete' or one of %s",
+        mode,
+        Arrays.stream(RecordIndexStores.Kind.values())
+            .map(RecordIndexStores.Kind::mode)
+            .collect(Collectors.toList()));
+    return false;
+  }
+
+  /** POC: the record index store of the index-dv modes. */
+  public RecordIndexStores.Config recordIndexConfig() {
+    String mode =
+        confParser
+            .stringConf()
+            .option(FlinkWriteOptions.UPSERT_MODE.key())
+            .flinkConfig(FlinkWriteOptions.UPSERT_MODE)
+            .defaultValue(FlinkWriteOptions.UPSERT_MODE.defaultValue())
+            .parse();
+    boolean dvPointer =
+        confParser
+            .booleanConf()
+            .option(FlinkWriteOptions.UPSERT_RECORD_INDEX_DV_POINTER.key())
+            .flinkConfig(FlinkWriteOptions.UPSERT_RECORD_INDEX_DV_POINTER)
+            .defaultValue(FlinkWriteOptions.UPSERT_RECORD_INDEX_DV_POINTER.defaultValue())
+            .parse();
+    RecordIndexStores.Kind kind = RecordIndexStores.Kind.fromMode(mode);
+    return new RecordIndexStores.Config(
+        kind != null ? kind : RecordIndexStores.Kind.FLINK_STATE, dvPointer);
   }
 
   /** POC: whether an index-dv writer rebuilds its index when restored state is behind the table. */

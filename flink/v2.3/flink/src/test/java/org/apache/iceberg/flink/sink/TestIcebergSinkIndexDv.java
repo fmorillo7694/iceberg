@@ -104,7 +104,9 @@ class TestIcebergSinkIndexDv {
       new HadoopCatalogExtension(DATABASE, TestFixtures.TABLE);
 
   private static final int MAX_PARALLELISM = 16;
-  private static final String INDEX_DV = "index-dv";
+  // POC: INDEX_DV_UPSERT_MODE runs the suite on another record index store
+  private static final String INDEX_DV =
+      System.getenv().getOrDefault("INDEX_DV_UPSERT_MODE", "index-dv");
   private static final String EQUALITY_DELETE = "equality-delete";
 
   @Parameter(index = 0)

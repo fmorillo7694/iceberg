@@ -915,7 +915,9 @@ class TestIcebergSinkFailureScenarios {
           .set(FlinkMaintenanceConfig.LOCK_CHECK_DELAY, "1");
     } else if ("D".equals(mode)) {
       builder
-          .set(FlinkWriteOptions.UPSERT_MODE.key(), "index-dv")
+          .set(
+              FlinkWriteOptions.UPSERT_MODE.key(),
+              System.getenv().getOrDefault("INDEX_DV_UPSERT_MODE", "index-dv"))
           .set(FlinkWriteOptions.UPSERT_STALE_RESTORE.key(), staleRestore);
     }
 

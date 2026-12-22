@@ -123,7 +123,9 @@ class TestDynamicIcebergSinkIndexDvCompaction {
   static final HadoopCatalogExtension CATALOG_EXTENSION =
       new HadoopCatalogExtension(DATABASE, TestFixtures.TABLE);
 
-  private static final String INDEX_DV = "index-dv";
+  // POC: INDEX_DV_UPSERT_MODE runs the suite on another record index store
+  private static final String INDEX_DV =
+      System.getenv().getOrDefault("INDEX_DV_UPSERT_MODE", "index-dv");
   private static final String TARGET = "t_a";
   private static final List<String> TABLES = ImmutableList.of(TARGET, "t_b", "t_c");
   private static final Schema SCHEMA = TestDynamicIcebergSinkIndexDv.SCHEMA_V1;

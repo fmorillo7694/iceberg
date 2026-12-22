@@ -30,11 +30,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
-import org.apache.flink.api.common.state.ValueState;
-import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeinfo.PrimitiveArrayTypeInfo;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
-import org.apache.flink.api.common.typeinfo.Types;
 import org.apache.flink.api.java.tuple.Tuple2;
 import org.apache.flink.configuration.Configuration;
 import org.apache.flink.core.io.SimpleVersionedSerialization;
@@ -77,6 +74,8 @@ import org.apache.iceberg.flink.maintenance.operator.SerializedEqualityValues;
 import org.apache.iceberg.flink.maintenance.operator.StructLikeSerializer;
 import org.apache.iceberg.flink.sink.FlinkFileWriterFactory;
 import org.apache.iceberg.flink.sink.SinkUtil;
+import org.apache.iceberg.flink.sink.recordindex.RecordIndexStore;
+import org.apache.iceberg.flink.sink.recordindex.RecordIndexStores;
 import org.apache.iceberg.formats.FormatModelRegistry;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.io.FileWriterFactory;
@@ -130,10 +129,11 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
   private final Map<String, String> writeProperties;
   private final Configuration flinkConfig;
   private final boolean rebuildOnStaleRestore;
+  private final RecordIndexStores.Config recordIndexConfig;
 
   private transient Catalog catalog;
   private transient StructLikeSerializer serializer;
-  private transient ValueState<Long> location;
+  private transient RecordIndexStore index;
   private transient ListState<byte[]> fileDictionaryState;
   private transient ListState<byte[]> tableStates;
   private transient ListState<byte[]> legacyTableStates;
@@ -161,6 +161,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
     this.flinkConfig = flinkConfig;
     this.rebuildOnStaleRestore =
         new FlinkWriteConf(writeProperties, flinkConfig).upsertRebuildOnStaleRestore();
+    this.recordIndexConfig = new FlinkWriteConf(writeProperties, flinkConfig).recordIndexConfig();
   }
 
   @Override
@@ -180,10 +181,15 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
     this.serializer = new StructLikeSerializer();
     this.activeTables = Maps.newHashMap();
 
-    this.location =
-        context
-            .getKeyedStateStore()
-            .getState(new ValueStateDescriptor<>("dynamic-index-dv-location", Types.LONG));
+    this.index =
+        RecordIndexStores.create(
+            recordIndexConfig,
+            context,
+            getKeyedStateBackend(),
+            "dynamic-index-dv-location",
+            getRuntimeContext().getTaskInfo(),
+            fileId -> files.get(fileId).path,
+            path -> fileIds.getOrDefault(path, -1));
     this.fileDictionaryState =
         context
             .getOperatorStateStore()
@@ -240,6 +246,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
     Object recordKey = getCurrentKey();
     ActiveTable table = activate(DynamicIndexDvKeys.tableId(element.getValue().f0), record);
     setCurrentKey(recordKey);
+    SerializedEqualityValues key = (SerializedEqualityValues) recordKey;
     table.dirty = true;
     Preconditions.checkState(
         table.equalityFieldIds.equals(record.equalityFields()),
@@ -251,10 +258,10 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
     RowData row = record.rowData();
     switch (row.getRowKind()) {
       case INSERT, UPDATE_AFTER -> {
-        retire(table);
-        append(table, record);
+        retire(table, key);
+        append(table, key, record);
       }
-      case DELETE -> retire(table);
+      case DELETE -> retire(table, key);
       case UPDATE_BEFORE -> {
         // upsert: the UPDATE_AFTER retires the previous row by key
       }
@@ -262,9 +269,9 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
   }
 
   /** Deletes the key's live row, addressed by the table's current name in case it was renamed. */
-  private void retire(ActiveTable table) throws IOException {
-    Long packed = location.value();
-    if (packed != null) {
+  private void retire(ActiveTable table, SerializedEqualityValues key) throws IOException {
+    long packed = index.get(key);
+    if (packed != RecordIndexStore.ABSENT) {
       FileEntry file = files.get((int) (packed >>> 32));
       output.collect(
           DELETES,
@@ -276,11 +283,12 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
                   packed & MAX_POSITION,
                   file.specId,
                   file.partition)));
-      location.clear();
+      index.remove(key);
     }
   }
 
-  private void append(ActiveTable table, DynamicRecordInternal record) throws IOException {
+  private void append(ActiveTable table, SerializedEqualityValues key, DynamicRecordInternal record)
+      throws IOException {
     Schema schema = record.schema();
     PartitionSpec spec = record.spec();
     TargetWriters target =
@@ -309,7 +317,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
       fileId = register(table.key, path, spec, target.partitionKey);
     }
 
-    location.update(pack(fileId, pos));
+    index.put(key, pack(fileId, pos));
     table.dirty = true;
   }
 
@@ -330,6 +338,8 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
 
     TableKey key = new TableKey(record.tableName(), record.branch());
     Table table = load(tableId, key, record.equalityFields());
+    // shortcut: one index for all tables, in the first table's metadata directory
+    index.useLocation(table.location() + "/metadata/record-index", table.io());
     RestoredTable restored = restoredTables.get(tableId);
     active = new ActiveTable(tableId, key, table, record.equalityFields());
     boolean[] covered = new boolean[maxParallelism];
@@ -610,8 +620,8 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
             file,
             task,
             group -> !covered[group],
-            pos -> {
-              location.update(pack(fileId, pos));
+            (key, pos) -> {
+              index.put(key, pack(fileId, pos));
               keys[0]++;
             });
       }
@@ -669,7 +679,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
         int group = KeyGroupRangeAssignment.assignToKeyGroup(key, maxParallelism);
         if (ownedKeyGroups.contains(group) && groups.accept(group)) {
           getKeyedStateBackend().setCurrentKey(key);
-          consumer.accept((long) posAccessor.get(record));
+          consumer.accept(key, (long) posAccessor.get(record));
         }
       }
     }
@@ -682,7 +692,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
 
   @FunctionalInterface
   private interface PositionConsumer {
-    void accept(long pos) throws IOException;
+    void accept(SerializedEqualityValues key, long pos) throws IOException;
   }
 
   /**
@@ -760,10 +770,10 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
             file,
             null,
             group -> true,
-            pos -> {
-              Long current = location.value();
-              if (current != null && removed.contains((int) (current >>> 32))) {
-                location.update(pack(fileId, pos));
+            (key, pos) -> {
+              long current = index.get(key);
+              if (current != RecordIndexStore.ABSENT && removed.contains((int) (current >>> 32))) {
+                index.put(key, pack(fileId, pos));
               }
             });
       }
@@ -817,6 +827,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
   @Override
   public void snapshotState(StateSnapshotContext context) throws Exception {
     super.snapshotState(context);
+    index.snapshotState(context.getCheckpointId());
     // shortcut: the whole dictionary on every checkpoint; upgrade to GC of unreferenced files
     List<byte[]> encoded = Lists.newArrayListWithCapacity(files.size());
     for (FileEntry entry : files.values()) {
@@ -897,6 +908,10 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
   @Override
   public void close() throws Exception {
     super.close();
+    if (index != null) {
+      index.close();
+    }
+
     if (activeTables != null) {
       for (ActiveTable active : activeTables.values()) {
         for (TargetWriters target : active.targets.values()) {

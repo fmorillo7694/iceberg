@@ -108,7 +108,9 @@ class TestDynamicIcebergSinkIndexDv {
   static final HadoopCatalogExtension CATALOG_EXTENSION =
       new HadoopCatalogExtension(DATABASE, TestFixtures.TABLE);
 
-  private static final String INDEX_DV = "index-dv";
+  // POC: INDEX_DV_UPSERT_MODE runs the suite on another record index store
+  private static final String INDEX_DV =
+      System.getenv().getOrDefault("INDEX_DV_UPSERT_MODE", "index-dv");
   private static final String EQUALITY_DELETE = "equality-delete";
   private static final int PARALLELISM = 2;
   private static final int MAX_PARALLELISM = 16;

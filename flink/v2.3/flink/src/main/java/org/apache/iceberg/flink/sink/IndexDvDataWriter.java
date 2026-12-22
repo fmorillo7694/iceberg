@@ -29,8 +29,6 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.api.common.state.ListStateDescriptor;
-import org.apache.flink.api.common.state.ValueState;
-import org.apache.flink.api.common.state.ValueStateDescriptor;
 import org.apache.flink.api.common.typeinfo.PrimitiveArrayTypeInfo;
 import org.apache.flink.api.common.typeinfo.TypeInformation;
 import org.apache.flink.api.common.typeinfo.Types;
@@ -38,8 +36,6 @@ import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
 import org.apache.flink.runtime.state.StateInitializationContext;
 import org.apache.flink.runtime.state.StateSnapshotContext;
-import org.apache.flink.runtime.state.VoidNamespace;
-import org.apache.flink.runtime.state.VoidNamespaceSerializer;
 import org.apache.flink.streaming.api.operators.AbstractStreamOperator;
 import org.apache.flink.streaming.api.operators.BoundedOneInput;
 import org.apache.flink.streaming.api.operators.OneInputStreamOperator;
@@ -70,6 +66,8 @@ import org.apache.iceberg.flink.TableLoader;
 import org.apache.iceberg.flink.maintenance.operator.DVPosition;
 import org.apache.iceberg.flink.maintenance.operator.SerializedEqualityValues;
 import org.apache.iceberg.flink.maintenance.operator.StructLikeSerializer;
+import org.apache.iceberg.flink.sink.recordindex.RecordIndexStore;
+import org.apache.iceberg.flink.sink.recordindex.RecordIndexStores;
 import org.apache.iceberg.formats.FormatModelRegistry;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.io.FileWriterFactory;
@@ -113,9 +111,6 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   @VisibleForTesting static final AtomicLong REBUILDS = new AtomicLong();
   @VisibleForTesting static final AtomicLong LAST_REBUILD_MILLIS = new AtomicLong(-1);
 
-  private static final ValueStateDescriptor<Long> LOCATION =
-      new ValueStateDescriptor<>("index-dv-location", Types.LONG);
-
   private final TableLoader tableLoader;
   private final String branch;
   private final RowType flinkRowType;
@@ -125,6 +120,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   private final Map<String, String> writeProperties;
   private final Long bootstrapSnapshotId;
   private final boolean rebuildOnStaleRestore;
+  private final RecordIndexStores.Config recordIndexConfig;
 
   private transient Table table;
   private transient PartitionSpec spec;
@@ -135,7 +131,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   private transient StructLikeSerializer serializer;
   private transient Map<StructLike, RollingDataWriter<RowData>> dataWriters;
 
-  private transient ValueState<Long> location;
+  private transient RecordIndexStore index;
   private transient ListState<byte[]> fileDictionaryState;
   private transient ListState<Long> lastSeenSnapshotState;
   private transient Long lastSeenSnapshotId;
@@ -188,7 +184,8 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
       long targetFileSize,
       Map<String, String> writeProperties,
       Long bootstrapSnapshotId,
-      boolean rebuildOnStaleRestore) {
+      boolean rebuildOnStaleRestore,
+      RecordIndexStores.Config recordIndexConfig) {
     this.tableLoader = tableLoader;
     this.branch = branch;
     this.flinkRowType = flinkRowType;
@@ -198,6 +195,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
     this.writeProperties = writeProperties;
     this.bootstrapSnapshotId = bootstrapSnapshotId;
     this.rebuildOnStaleRestore = rebuildOnStaleRestore;
+    this.recordIndexConfig = recordIndexConfig;
   }
 
   @Override
@@ -230,7 +228,16 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
     this.serializer = new StructLikeSerializer();
     this.dataWriters = StructLikeMap.create(spec.partitionType());
 
-    this.location = context.getKeyedStateStore().getState(LOCATION);
+    this.index =
+        RecordIndexStores.create(
+            recordIndexConfig,
+            context,
+            getKeyedStateBackend(),
+            "index-dv-location",
+            getRuntimeContext().getTaskInfo(),
+            fileId -> files.get(fileId).path(),
+            path -> fileIds.getOrDefault(path, -1));
+    index.useLocation(table.location() + "/metadata/record-index", table.io());
     this.fileDictionaryState =
         context
             .getOperatorStateStore()
@@ -414,12 +421,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
 
     Long restored = lastSeenSnapshotId;
     long start = System.currentTimeMillis();
-    this.<SerializedEqualityValues>getKeyedStateBackend()
-        .applyToAllKeys(
-            VoidNamespace.INSTANCE,
-            VoidNamespaceSerializer.INSTANCE,
-            LOCATION,
-            (key, state) -> state.clear());
+    index.clear();
     files.clear();
     fileIds.clear();
     this.nextFileCounter = 0;
@@ -444,32 +446,33 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   @Override
   public void processElement(StreamRecord<RowData> element) throws Exception {
     RowData row = element.getValue();
+    SerializedEqualityValues key = (SerializedEqualityValues) getCurrentKey();
     switch (row.getRowKind()) {
       case INSERT, UPDATE_AFTER -> {
-        retire();
-        append(row);
+        retire(key);
+        append(key, row);
       }
-      case DELETE -> retire();
+      case DELETE -> retire(key);
       case UPDATE_BEFORE -> {
         // upsert: the UPDATE_AFTER retires the previous row by key
       }
     }
   }
 
-  private void retire() throws IOException {
-    Long packed = location.value();
-    if (packed != null) {
+  private void retire(SerializedEqualityValues key) throws IOException {
+    long packed = index.get(key);
+    if (packed != RecordIndexStore.ABSENT) {
       FileEntry file = files.get((int) (packed >>> 32));
       output.collect(
           DELETES,
           new StreamRecord<>(
               new DVPosition(
                   file.path(), packed & MAX_POSITION, file.specId(), file.partition(), 0)));
-      location.clear();
+      index.remove(key);
     }
   }
 
-  private void append(RowData row) throws IOException {
+  private void append(SerializedEqualityValues key, RowData row) throws IOException {
     partitionKey.partition(wrapper.wrap(row));
     RollingDataWriter<RowData> writer = dataWriters.get(partitionKey);
     if (writer == null) {
@@ -488,7 +491,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
       fileId = register(path, spec, partitionKey);
     }
 
-    location.update(pack(fileId, pos));
+    index.put(key, pack(fileId, pos));
   }
 
   private int register(String path, PartitionSpec fileSpec, StructLike partition) {
@@ -540,7 +543,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
             file,
             task,
             (key, pos) -> {
-              location.update(pack(fileId, pos));
+              index.put(key, pack(fileId, pos));
               keys[0]++;
             });
       }
@@ -659,9 +662,9 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
             file,
             null,
             (key, pos) -> {
-              Long current = location.value();
-              if (current != null && removed.contains((int) (current >>> 32))) {
-                location.update(pack(fileId, pos));
+              long current = index.get(key);
+              if (current != RecordIndexStore.ABSENT && removed.contains((int) (current >>> 32))) {
+                index.put(key, pack(fileId, pos));
                 count[0]++;
               }
             });
@@ -692,6 +695,7 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   @Override
   public void snapshotState(StateSnapshotContext context) throws Exception {
     super.snapshotState(context);
+    index.snapshotState(context.getCheckpointId());
     // shortcut: the whole dictionary on every checkpoint; upgrade to GC of unreferenced files
     List<byte[]> encoded = Lists.newArrayListWithCapacity(files.size());
     for (FileEntry entry : files.values()) {
@@ -735,6 +739,10 @@ class IndexDvDataWriter extends AbstractStreamOperator<FlinkWriteResult>
   @Override
   public void close() throws Exception {
     super.close();
+    if (index != null) {
+      index.close();
+    }
+
     if (dataWriters != null) {
       for (RollingDataWriter<RowData> writer : dataWriters.values()) {
         writer.close();
