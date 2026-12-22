@@ -303,7 +303,10 @@ class DynamicIndexDvBenchmark {
     String label =
         System.getenv()
             .getOrDefault("RIB_LABEL", mode + "-" + keys + (dvPointer ? "-dv" : "-nodv"));
-    int updates = keys / 10;
+    // RIB_UPDATES caps the upserts per phase, for stores whose lookups cost milliseconds each
+    int updates =
+        Math.min(keys / 10, Integer.parseInt(System.getenv().getOrDefault("RIB_UPDATES", "-1")) < 0
+            ? Integer.MAX_VALUE : Integer.parseInt(System.getenv("RIB_UPDATES")));
 
     long loadStart = System.nanoTime();
     load("bench_0", keys);
