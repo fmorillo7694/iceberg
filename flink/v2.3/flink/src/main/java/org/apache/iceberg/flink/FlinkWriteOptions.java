@@ -66,6 +66,10 @@ public class FlinkWriteOptions {
   public static final ConfigOption<Boolean> UPSERT_RECORD_INDEX_DV_POINTER =
       ConfigOptions.key("upsert-record-index-dv-pointer").booleanType().defaultValue(false);
 
+  // POC: number of hash shards of the iceberg-record-index store
+  public static final ConfigOption<Integer> UPSERT_RECORD_INDEX_SHARDS =
+      ConfigOptions.key("upsert-record-index-shards").intType().defaultValue(10);
+
   // POC: what an index-dv writer does when restored state is behind the table; "fail" or "rebuild"
   public static final ConfigOption<String> UPSERT_STALE_RESTORE =
       ConfigOptions.key("upsert-stale-restore").stringType().defaultValue("fail");

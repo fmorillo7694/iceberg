@@ -23,6 +23,10 @@ import java.util.Locale;
 import java.util.function.IntFunction;
 import java.util.function.ToIntFunction;
 import org.apache.flink.api.common.TaskInfo;
+import org.apache.flink.api.common.state.ListState;
+import org.apache.flink.api.common.state.ListStateDescriptor;
+import org.apache.flink.api.common.typeinfo.PrimitiveArrayTypeInfo;
+import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
 import org.apache.flink.runtime.state.KeyedStateBackend;
 import org.apache.flink.runtime.state.StateInitializationContext;
 import org.apache.iceberg.flink.maintenance.operator.SerializedEqualityValues;
@@ -34,7 +38,8 @@ public final class RecordIndexStores {
 
   /** Where the index lives, chosen by {@code upsert-mode}. */
   public enum Kind {
-    FLINK_STATE("index-dv");
+    FLINK_STATE("index-dv"),
+    ICEBERG_RECORD_INDEX("iceberg-record-index");
 
     private final String mode;
 
@@ -68,10 +73,12 @@ public final class RecordIndexStores {
   public static final class Config implements Serializable {
     private final Kind kind;
     private final boolean dvPointer;
+    private final int shards;
 
-    public Config(Kind kind, boolean dvPointer) {
+    public Config(Kind kind, boolean dvPointer, int shards) {
       this.kind = kind;
       this.dvPointer = dvPointer;
+      this.shards = shards;
     }
 
     public Kind kind() {
@@ -87,6 +94,7 @@ public final class RecordIndexStores {
       return MoreObjects.toStringHelper(this)
           .add("kind", kind)
           .add("dvPointer", dvPointer)
+          .add("shards", shards)
           .toString();
     }
   }
@@ -103,7 +111,6 @@ public final class RecordIndexStores {
    * @param idOf resolves a path to the writer's file id, or -1
    * @return the store, which the caller closes
    */
-  @SuppressWarnings("unused")
   public static RecordIndexStore create(
       Config config,
       StateInitializationContext context,
@@ -118,7 +125,43 @@ public final class RecordIndexStores {
           case FLINK_STATE ->
               new FlinkKeyedStateStore(
                   context.getKeyedStateStore(), backend, stateName, config.dvPointer);
+          case ICEBERG_RECORD_INDEX ->
+              fileStore(config, context, stateName, taskInfo, pathOf, idOf);
         };
     return new TimedRecordIndexStore(store);
+  }
+
+  private static MockHFileStore fileStore(
+      Config config,
+      StateInitializationContext context,
+      String stateName,
+      TaskInfo taskInfo,
+      IntFunction<String> pathOf,
+      ToIntFunction<String> idOf)
+      throws Exception {
+    ListState<byte[]> state =
+        context
+            .getOperatorStateStore()
+            .getUnionListState(
+                new ListStateDescriptor<>(
+                    stateName + "-record-index-files",
+                    PrimitiveArrayTypeInfo.BYTE_PRIMITIVE_ARRAY_TYPE_INFO));
+    int maxParallelism = taskInfo.getMaxNumberOfParallelSubtasks();
+    int parallelism = taskInfo.getNumberOfParallelSubtasks();
+    int subtask = taskInfo.getIndexOfThisSubtask();
+    return new MockHFileStore(
+        state,
+        state.get(),
+        context.getRestoredCheckpointId().orElse(0L),
+        config.shards,
+        config.dvPointer,
+        subtask,
+        parallelism,
+        taskInfo.getAttemptNumber(),
+        maxParallelism,
+        KeyGroupRangeAssignment.computeKeyGroupRangeForOperatorIndex(
+            maxParallelism, parallelism, subtask),
+        pathOf,
+        idOf);
   }
 }

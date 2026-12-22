@@ -45,6 +45,7 @@ public final class RecordIndexMetrics {
   public static final LongAdder FILES_WRITTEN = new LongAdder();
   public static final LongAdder BYTES_WRITTEN = new LongAdder();
   public static final LongAdder COMPACTIONS = new LongAdder();
+  public static final LongAdder SPEC_REWRITE_BYTES = new LongAdder();
 
   private static final ConcurrentMap<Object, Long> PERSISTED_BYTES = Maps.newConcurrentMap();
   private static final ConcurrentMap<Object, Long> LIVE_ENTRIES = Maps.newConcurrentMap();
@@ -68,7 +69,8 @@ public final class RecordIndexMetrics {
           BLOCK_READ_BYTES,
           FILES_WRITTEN,
           BYTES_WRITTEN,
-          COMPACTIONS
+          COMPACTIONS,
+          SPEC_REWRITE_BYTES
         }) {
       adder.reset();
     }
@@ -110,6 +112,7 @@ public final class RecordIndexMetrics {
     counters.put("filesWritten", FILES_WRITTEN.sum());
     counters.put("bytesWritten", BYTES_WRITTEN.sum());
     counters.put("compactions", COMPACTIONS.sum());
+    counters.put("specRewriteBytes", SPEC_REWRITE_BYTES.sum());
     return counters;
   }
 
