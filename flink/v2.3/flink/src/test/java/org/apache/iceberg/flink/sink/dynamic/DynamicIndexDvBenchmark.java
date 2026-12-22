@@ -83,6 +83,7 @@ import org.apache.iceberg.flink.MiniFlinkClusterExtension;
 import org.apache.iceberg.flink.TestFixtures;
 import org.apache.iceberg.flink.maintenance.operator.SerializedEqualityValues;
 import org.apache.iceberg.flink.maintenance.operator.StructLikeSerializer;
+import org.apache.iceberg.flink.sink.recordindex.BenchS3FileIO;
 import org.apache.iceberg.flink.sink.recordindex.RecordIndexMetrics;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableList;
@@ -310,6 +311,7 @@ class DynamicIndexDvBenchmark {
     RecordIndexUpserts.reset();
     RecordIndexMetrics.reset();
     RecordIndexMetrics.resetStores();
+    BenchS3FileIO.reset();
     DynamicIndexDvDataWriter.BOOTSTRAPPED_KEYS.set(0);
     DynamicIndexDvDataWriter.BOOTSTRAP_MILLIS.set(0);
     StreamExecutionEnvironment env = StreamExecutionEnvironment.getExecutionEnvironment();
@@ -401,6 +403,8 @@ class DynamicIndexDvBenchmark {
       result.put(name, RecordIndexUpserts.PHASE_METRICS.get(phase));
     }
 
+    result.put("s3Bucket", System.getenv("RECORD_INDEX_LOCATION"));
+    result.put("s3BootstrapAndWarm", RecordIndexUpserts.BOOTSTRAP_S3);
     result.put("checkpointsDuringUpdates", checkpointMillis.size());
     result.put("checkpointMsP50", percentile(checkpointMillis, 0.5));
     result.put("checkpointMsP99", percentile(checkpointMillis, 0.99));
@@ -419,7 +423,7 @@ class DynamicIndexDvBenchmark {
     result.put("rows", rows);
     result.put("rowsOk", rows == keys);
     Path out = Path.of("build", "reports", "record-index-benchmark");
-    Files.createDirectories(out);
+    Files.createDirectories(out.resolve(label).getParent());
     Files.writeString(
         out.resolve(label + ".json"),
         JsonUtil.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(result));
@@ -600,7 +604,13 @@ class DynamicIndexDvBenchmark {
       this.hotKeys = hotKeys;
     }
 
+    static final double[] CDF_QUANTILES = {
+      0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 0.995, 0.999, 0.9999
+    };
+    static final Map<String, Object> BOOTSTRAP_S3 = Maps.newConcurrentMap();
+
     static void reset() {
+      BOOTSTRAP_S3.clear();
       EMITTED_ALL.set(false);
       FIRST_UPDATE_CHECKPOINT.set(Long.MAX_VALUE);
       PHASE_METRICS.clear();
@@ -630,6 +640,11 @@ class DynamicIndexDvBenchmark {
       FIRST_UPDATE_CHECKPOINT.set(lastCheckpoint.get());
       Random random = new Random(keys);
       for (int phase = 0; phase < 2 && running; phase++) {
+        if (phase == 0) {
+          BOOTSTRAP_S3.putAll(s3Metrics());
+        }
+
+        BenchS3FileIO.reset();
         RecordIndexMetrics.reset();
         long start = System.nanoTime();
         long drainNanos = 0;
@@ -672,6 +687,14 @@ class DynamicIndexDvBenchmark {
       }
     }
 
+    private static Map<String, Object> s3Metrics() {
+      Map<String, Object> metrics = Maps.newLinkedHashMap();
+      metrics.put("s3Requests", BenchS3FileIO.requests());
+      metrics.put("s3BytesReceived", BenchS3FileIO.bytesReceived());
+      metrics.put("s3BytesSent", BenchS3FileIO.bytesSent());
+      return metrics;
+    }
+
     private static Map<String, Object> phaseMetrics() {
       Map<String, Object> metrics = Maps.newLinkedHashMap();
       metrics.put("getNsP50", RecordIndexMetrics.GET_NANOS.percentile(0.5));
@@ -682,6 +705,13 @@ class DynamicIndexDvBenchmark {
       metrics.put("snapshotNsP50", RecordIndexMetrics.SNAPSHOT_NANOS.percentile(0.5));
       metrics.put("snapshotNsP99", RecordIndexMetrics.SNAPSHOT_NANOS.percentile(0.99));
       metrics.put("snapshots", RecordIndexMetrics.SNAPSHOT_NANOS.count());
+      Map<String, Object> cdf = Maps.newLinkedHashMap();
+      for (double quantile : CDF_QUANTILES) {
+        cdf.put(String.valueOf(quantile), RecordIndexMetrics.GET_NANOS.percentile(quantile));
+      }
+
+      metrics.put("getNsCdf", cdf);
+      metrics.putAll(s3Metrics());
       Map<String, Long> counters = RecordIndexMetrics.counters();
       metrics.putAll(counters);
       long cacheLookups = counters.get("cacheHits") + counters.get("cacheMisses");

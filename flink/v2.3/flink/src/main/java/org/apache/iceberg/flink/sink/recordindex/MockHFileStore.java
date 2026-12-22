@@ -48,6 +48,7 @@ import org.apache.iceberg.io.IOUtil;
 import org.apache.iceberg.io.InputFile;
 import org.apache.iceberg.io.OutputFile;
 import org.apache.iceberg.io.PositionOutputStream;
+import org.apache.iceberg.io.RangeReadable;
 import org.apache.iceberg.io.SeekableInputStream;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
@@ -212,8 +213,8 @@ class MockHFileStore implements RecordIndexStore {
   @Override
   public void useLocation(String newLocation, FileIO fileIO) {
     if (location == null) {
-      this.location = newLocation;
-      this.io = fileIO;
+      this.location = RecordIndexIoOverride.location(newLocation);
+      this.io = RecordIndexIoOverride.io(fileIO);
       try {
         restore();
       } catch (IOException e) {
@@ -548,14 +549,12 @@ class MockHFileStore implements RecordIndexStore {
   private ShardFile readFooter(String path, long seq, long length, int shard) throws IOException {
     SeekableInputStream in = reader(path);
     byte[] tail = new byte[12];
-    in.seek(length - tail.length);
-    IOUtil.readFully(in, tail, 0, tail.length);
+    readRange(in, length - tail.length, tail);
     DataInputStream tailIn = new DataInputStream(new ByteArrayInputStream(tail));
     long footerOffset = tailIn.readLong();
     Preconditions.checkState(tailIn.readInt() == MAGIC, "Not a record index file: %s", path);
     byte[] footerBytes = new byte[(int) (length - footerOffset)];
-    in.seek(footerOffset);
-    IOUtil.readFully(in, footerBytes, 0, footerBytes.length);
+    readRange(in, footerOffset, footerBytes);
     try (DataInputStream footer = new DataInputStream(new ByteArrayInputStream(footerBytes))) {
       ShardFile file = new ShardFile(path, seq, length, shard, footer.readInt());
       int blocks = footer.readInt();
@@ -682,11 +681,21 @@ class MockHFileStore implements RecordIndexStore {
   private byte[] readBlock(ShardFile file, int blockIndex) throws IOException {
     byte[] block = new byte[file.lengths[blockIndex]];
     SeekableInputStream in = reader(file.path);
-    in.seek(file.offsets[blockIndex]);
-    IOUtil.readFully(in, block, 0, block.length);
+    readRange(in, file.offsets[blockIndex], block);
     RecordIndexMetrics.BLOCK_READS.increment();
     RecordIndexMetrics.BLOCK_READ_BYTES.add(block.length);
     return block;
+  }
+
+  /** Reads exactly the range: one bounded GET on an object store, seek and read elsewhere. */
+  private static void readRange(SeekableInputStream in, long position, byte[] into)
+      throws IOException {
+    if (in instanceof RangeReadable) {
+      ((RangeReadable) in).readFully(position, into, 0, into.length);
+    } else {
+      in.seek(position);
+      IOUtil.readFully(in, into, 0, into.length);
+    }
   }
 
   private SeekableInputStream reader(String path) {
