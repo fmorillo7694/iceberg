@@ -1,0 +1,11 @@
+index-dv-fail: tests=31 failures=0 errors=0 verdicts={'LOUD': 7, 'OK': 24} LOUD=['c3b-stale-commits-then-compaction', 'c3c-stale-compaction-then-commits', 'c5-stale-compaction-expired', 'p1-pending-then-external-append', 's2-checkpoint-behind-table', 's3-old-savepoint', 's5b-two-jobs-same-savepoint']
+index-dv-rebuild: tests=31 failures=0 errors=0 verdicts={'LOUD': 2, 'OK': 29} LOUD=['k4x-back-to-back-full-rewrites', 'p1-pending-then-external-append']
+iceberg-record-index-fail: tests=31 failures=0 errors=0 verdicts={'LOUD': 8, 'OK': 23} LOUD=['c3b-stale-commits-then-compaction', 'c3c-stale-compaction-then-commits', 'c5-stale-compaction-expired', 'k4x-back-to-back-full-rewrites', 'p1-pending-then-external-append', 's2-checkpoint-behind-table', 's3-old-savepoint', 's5b-two-jobs-same-savepoint']
+iceberg-record-index-rebuild: tests=31 failures=0 errors=0 verdicts={'LOUD': 2, 'OK': 29} LOUD=['k4x-back-to-back-full-rewrites', 'p1-pending-then-external-append']
+iceberg-record-index-cached-fail: tests=31 failures=0 errors=0 verdicts={'LOUD': 8, 'OK': 23} LOUD=['c3b-stale-commits-then-compaction', 'c3c-stale-compaction-then-commits', 'c5-stale-compaction-expired', 'k4x-back-to-back-full-rewrites', 'p1-pending-then-external-append', 's2-checkpoint-behind-table', 's3-old-savepoint', 's5b-two-jobs-same-savepoint']
+iceberg-record-index-cached-rebuild: tests=31 failures=0 errors=0 verdicts={'LOUD': 1, 'OK': 30} LOUD=['p1-pending-then-external-append']
+iceberg-record-index-fail TestDynamicIcebergSinkIndexDv: tests="14" skipped="0" failures="0" errors="0"
+iceberg-record-index-fail TestDynamicIcebergSinkIndexDvCompaction: tests="20" skipped="0" failures="0" errors="0"
+iceberg-record-index-cached-fail TestDynamicIcebergSinkIndexDv: tests="14" skipped="0" failures="0" errors="0"
+iceberg-record-index-cached-fail TestDynamicIcebergSinkIndexDvCompaction: tests="20" skipped="0" failures="0" errors="0"
+k4x (reported, not asserted; timing-dependent): index-dv run alone twice on 2026-12-22 also went LOUD both times (rewritesCommitted=47 and 58, sinkRetries=12, ValidationException missing data files); the OK in index-dv-fail had rewritesCommitted=1.

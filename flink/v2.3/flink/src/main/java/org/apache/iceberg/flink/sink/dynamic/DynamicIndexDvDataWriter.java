@@ -119,6 +119,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
 
   @VisibleForTesting static final AtomicLong BOOTSTRAPPED_KEYS = new AtomicLong();
   @VisibleForTesting static final AtomicLong TABLE_BOOTSTRAPS = new AtomicLong();
+  @VisibleForTesting static final AtomicLong BOOTSTRAP_MILLIS = new AtomicLong();
   @VisibleForTesting static final AtomicLong REWRITES_APPLIED = new AtomicLong();
   @VisibleForTesting static final AtomicLong LEGACY_REBUILDS = new AtomicLong();
 
@@ -629,6 +630,7 @@ class DynamicIndexDvDataWriter extends AbstractStreamOperator<byte[]>
 
     BOOTSTRAPPED_KEYS.addAndGet(keys[0]);
     TABLE_BOOTSTRAPS.incrementAndGet();
+    BOOTSTRAP_MILLIS.accumulateAndGet(System.currentTimeMillis() - start, Math::max);
     LOG.info(
         "Bootstrapped {} keys of table {} branch {} on subtask {} from snapshot {} in {} ms",
         keys[0],

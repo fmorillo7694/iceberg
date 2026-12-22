@@ -22,8 +22,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Comparator;
@@ -39,14 +41,19 @@ import java.util.function.ToIntFunction;
 import org.apache.flink.api.common.state.ListState;
 import org.apache.flink.runtime.state.KeyGroupRange;
 import org.apache.flink.runtime.state.KeyGroupRangeAssignment;
+import org.apache.iceberg.Files;
 import org.apache.iceberg.flink.maintenance.operator.SerializedEqualityValues;
 import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.IOUtil;
+import org.apache.iceberg.io.InputFile;
+import org.apache.iceberg.io.OutputFile;
 import org.apache.iceberg.io.PositionOutputStream;
 import org.apache.iceberg.io.SeekableInputStream;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.relocated.com.google.common.collect.Lists;
 import org.apache.iceberg.relocated.com.google.common.collect.Maps;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * POC variant B: the index as hash-sharded, sorted, immutable files with a block index and a bloom
@@ -68,7 +75,9 @@ import org.apache.iceberg.relocated.com.google.common.collect.Maps;
  * committer, no compression, no GC of replaced files, and restored files are never merged.
  */
 class MockHFileStore implements RecordIndexStore {
-  static final int BLOCK_SIZE = 16 * 1024;
+  private static final Logger LOG = LoggerFactory.getLogger(MockHFileStore.class);
+  // the RocksDB default block size, so A and B read blocks of the same size
+  static final int BLOCK_SIZE = 4 * 1024;
   static final int MAX_BUFFERED = 500_000;
   static final int COMPACT_AFTER_FILES = 8;
 
@@ -76,7 +85,9 @@ class MockHFileStore implements RecordIndexStore {
   private static final int SEQ_COUNTER_BITS = 20;
   private static final int BLOOM_BITS_PER_KEY = 10;
   private static final int BLOOM_HASHES = 7;
-  private static final int MAX_OPEN_READERS = 64;
+  // shortcut: open streams stand in for ranged GETs, which need no open; a smaller pool measures
+  // the local file open instead of the read
+  private static final int MAX_OPEN_READERS = 16_384;
   private static final byte KIND_FILE = 1;
   private static final byte KIND_VOID = 2;
   private static final byte TOMBSTONE = 0;
@@ -338,6 +349,9 @@ class MockHFileStore implements RecordIndexStore {
     }
 
     Preconditions.checkState(location != null, "POC: record index location is not set");
+    long start = System.nanoTime();
+    int entries = buffered;
+    int written = 0;
     for (int shard = 0; shard < numShards; shard++) {
       Map<SerializedEqualityValues, Long> buffer = buffers.get(shard);
       if (buffer.isEmpty()) {
@@ -357,11 +371,19 @@ class MockHFileStore implements RecordIndexStore {
       }
 
       shards.get(shard).add(write(shard, seq, sorted));
+      written++;
       compactIfNeeded(shard);
     }
 
     this.buffered = 0;
     report();
+    LOG.info(
+        "Record index subtask {} flushed {} entries to {} shard files in {} ms; {} live files",
+        subtask,
+        entries,
+        written,
+        (System.nanoTime() - start) / 1_000_000,
+        shards.stream().mapToInt(List::size).sum());
   }
 
   private void compactIfNeeded(int shard) throws IOException {
@@ -394,10 +416,18 @@ class MockHFileStore implements RecordIndexStore {
     }
 
     files.removeAll(mine);
+    for (ShardFile file : mine) {
+      SeekableInputStream reader = readers.remove(file.path);
+      if (reader != null) {
+        closeReader(reader);
+      }
+    }
+
     files.add(write(shard, seq, merged));
     RecordIndexMetrics.COMPACTIONS.increment();
   }
 
+  @SuppressWarnings("checkstyle:CyclomaticComplexity")
   private ShardFile write(int shard, long seq, SortedMap<byte[], long[]> sorted)
       throws IOException {
     String path =
@@ -418,16 +448,22 @@ class MockHFileStore implements RecordIndexStore {
     List<Integer> lengths = Lists.newArrayList();
     ByteArrayOutputStream block = new ByteArrayOutputStream(BLOCK_SIZE + 256);
     long written = 0;
-    try (PositionOutputStream out = io.newOutputFile(path).create()) {
+    byte[] previous = null;
+    try (PositionOutputStream out = outputFile(path).create()) {
       for (Map.Entry<byte[], long[]> entry : sorted.entrySet()) {
         byte[] key = entry.getKey();
         if (block.size() == 0) {
           firstKeys.add(key);
+          previous = null;
         }
 
         setBloom(bloom, mix(hash(key)));
-        writeVarint(block, key.length);
-        block.write(key);
+        // prefix encoding, as HFile and RocksDB data blocks do
+        int shared = previous == null ? 0 : sharedPrefix(previous, key);
+        writeVarint(block, shared);
+        writeVarint(block, key.length - shared);
+        block.write(key, shared, key.length - shared);
+        previous = key;
         long value = entry.getValue()[0];
         if (value == ABSENT) {
           block.write(TOMBSTONE);
@@ -572,11 +608,17 @@ class MockHFileStore implements RecordIndexStore {
 
     byte[] block = readBlock(file, blockIndex);
     int[] pos = {0};
+    byte[] current = new byte[Math.max(64, key.length)];
     while (pos[0] < block.length) {
-      int keyLength = (int) readVarint(block, pos);
-      int keyStart = pos[0];
-      pos[0] += keyLength;
-      int cmp = Arrays.compareUnsigned(block, keyStart, keyStart + keyLength, key, 0, key.length);
+      int shared = (int) readVarint(block, pos);
+      int unshared = (int) readVarint(block, pos);
+      if (current.length < shared + unshared) {
+        current = Arrays.copyOf(current, shared + unshared);
+      }
+
+      System.arraycopy(block, pos[0], current, shared, unshared);
+      pos[0] += unshared;
+      int cmp = Arrays.compareUnsigned(current, 0, shared + unshared, key, 0, key.length);
       byte kind = block[pos[0]++];
       if (cmp == 0) {
         if (kind == TOMBSTONE) {
@@ -608,10 +650,14 @@ class MockHFileStore implements RecordIndexStore {
     for (int blockIndex = 0; blockIndex < file.firstKeys.length; blockIndex++) {
       byte[] block = readBlock(file, blockIndex);
       int[] pos = {0};
+      byte[] previous = new byte[0];
       while (pos[0] < block.length) {
-        int keyLength = (int) readVarint(block, pos);
-        byte[] key = Arrays.copyOfRange(block, pos[0], pos[0] + keyLength);
-        pos[0] += keyLength;
+        int shared = (int) readVarint(block, pos);
+        int unshared = (int) readVarint(block, pos);
+        byte[] key = Arrays.copyOf(previous, shared + unshared);
+        System.arraycopy(block, pos[0], key, shared, unshared);
+        pos[0] += unshared;
+        previous = key;
         byte kind = block[pos[0]++];
         if (kind == TOMBSTONE) {
           into.put(key, new long[] {ABSENT, 0});
@@ -646,11 +692,39 @@ class MockHFileStore implements RecordIndexStore {
   private SeekableInputStream reader(String path) {
     SeekableInputStream in = readers.get(path);
     if (in == null) {
-      in = io.newInputFile(path).newStream();
+      in = inputFile(path).newStream();
       readers.put(path, in);
     }
 
     return in;
+  }
+
+  private static int sharedPrefix(byte[] left, byte[] right) {
+    int mismatch = Arrays.mismatch(left, right);
+    return mismatch < 0 ? left.length : mismatch;
+  }
+
+  /**
+   * shortcut: local files bypass the Hadoop local file system, whose create costs about 40 ms here
+   * (permission calls); an object store would take one PUT per file and a ranged GET per block.
+   */
+  private OutputFile outputFile(String path) {
+    if (!path.startsWith("file:")) {
+      return io.newOutputFile(path);
+    }
+
+    File file = new File(URI.create(path).getPath());
+    File parent = file.getParentFile();
+    // subtasks share the directory, so another one may create it first
+    Preconditions.checkState(
+        parent.mkdirs() || parent.isDirectory(), "Cannot create directory %s", parent);
+    return Files.localOutput(file);
+  }
+
+  private InputFile inputFile(String path) {
+    return path.startsWith("file:")
+        ? Files.localInput(URI.create(path).getPath())
+        : io.newInputFile(path);
   }
 
   private static void skipValue(byte[] block, int[] pos, byte kind) {
