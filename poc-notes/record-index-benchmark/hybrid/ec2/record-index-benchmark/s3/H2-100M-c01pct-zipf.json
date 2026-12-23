@@ -1,0 +1,163 @@
+{
+  "label" : "s3/H2-100M-c01pct-zipf",
+  "mode" : "iceberg-record-index-cached",
+  "dvPointer" : false,
+  "keys" : 100000000,
+  "updatesPerPhase" : 50000,
+  "shards" : 1000,
+  "cacheSize" : 50000,
+  "hotFraction" : 0.0,
+  "hotKeys" : 0,
+  "loadMs" : 46956,
+  "bootstrapMsMaxSubtask" : 906079,
+  "bootstrappedKeys" : 100000000,
+  "distribution" : "zipf",
+  "zipfAlpha" : 1.0,
+  "cacheTtlMs" : 0,
+  "warmOps" : 100000,
+  "randomDrainMs" : 321671,
+  "randomPerS" : 155,
+  "randomPhaseMs" : 699283,
+  "random" : {
+    "getNsP50" : 1568,
+    "getNsP99" : 66060288,
+    "getNsP999" : 94371840,
+    "putNsP50" : 244,
+    "putNsP99" : 472,
+    "snapshotNsP50" : 11272192,
+    "snapshotNsP99" : 335007449088,
+    "snapshots" : 10,
+    "getNsCdf" : {
+      "0.01" : 164,
+      "0.05" : 624,
+      "0.1" : 720,
+      "0.25" : 848,
+      "0.5" : 1568,
+      "0.75" : 23592960,
+      "0.9" : 28835840,
+      "0.95" : 36700160,
+      "0.99" : 66060288,
+      "0.995" : 73400320,
+      "0.999" : 94371840,
+      "0.9999" : 127926272
+    },
+    "s3Requests" : {
+      "GetObject" : 34294,
+      "HeadObject" : 4994,
+      "PutObject" : 4994
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 662587596,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 678687416
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 25879,
+    "cacheMisses" : 24121,
+    "bufferHits" : 0,
+    "filesProbed" : 25495,
+    "bloomSkips" : 124772,
+    "blockReads" : 25330,
+    "blockReadBytes" : 96497091,
+    "filesWritten" : 4994,
+    "bytesWritten" : 678426858,
+    "compactions" : 996,
+    "specRewriteBytes" : 2708850819,
+    "cacheHitRate" : 0.51758
+  },
+  "clusteredDrainMs" : 681406,
+  "clusteredPerS" : 73,
+  "clusteredPhaseMs" : 1045880,
+  "clustered" : {
+    "getNsP50" : 23592960,
+    "getNsP99" : 81788928,
+    "getNsP999" : 106954752,
+    "putNsP50" : 296,
+    "putNsP99" : 488,
+    "snapshotNsP50" : 3866624,
+    "snapshotNsP99" : 335007449088,
+    "snapshots" : 12,
+    "getNsCdf" : {
+      "0.01" : 13893632,
+      "0.05" : 15990784,
+      "0.1" : 17301504,
+      "0.25" : 20447232,
+      "0.5" : 23592960,
+      "0.75" : 26738688,
+      "0.9" : 31981568,
+      "0.95" : 53477376,
+      "0.99" : 81788928,
+      "0.995" : 90177536,
+      "0.999" : 106954752,
+      "0.9999" : 146800640
+    },
+    "s3Requests" : {
+      "GetObject" : 60040,
+      "HeadObject" : 5004,
+      "PutObject" : 5004
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 775301210,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 683209106
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 9,
+    "cacheMisses" : 49991,
+    "bufferHits" : 0,
+    "filesProbed" : 51128,
+    "bloomSkips" : 99639,
+    "blockReads" : 51004,
+    "blockReadBytes" : 205277518,
+    "filesWritten" : 5004,
+    "bytesWritten" : 682947750,
+    "compactions" : 1004,
+    "specRewriteBytes" : 2715597928,
+    "cacheHitRate" : 1.8E-4
+  },
+  "s3Bucket" : "s3://fi-v4-hybrid-bench-20261223-0911-62ce/record-index/H2-100M-c01pct-zipf",
+  "s3BootstrapAndWarm" : {
+    "s3BytesReceived" : {
+      "GetObject" : 1208415486,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 2545781196
+    },
+    "s3Requests" : {
+      "GetObject" : 72685,
+      "HeadObject" : 30997,
+      "PutObject" : 30997
+    }
+  },
+  "checkpointsDuringUpdates" : 39,
+  "checkpointMsP50" : 16,
+  "checkpointMsP99" : 669055,
+  "checkpointMsMax" : 669055,
+  "checkpointMaxIncrementalBytes" : 3447766,
+  "nativeSavepointMs" : 47,
+  "nativeSavepointBytes" : 1536572,
+  "recordIndexFileBytes" : 1359448549,
+  "recordIndexFileEntries" : 100037385,
+  "indexBytesPerKey" : 13.60985121,
+  "recordIndexFileBytesPerKey" : 13.59448549,
+  "savepointBytesPerKey" : 0.01536572,
+  "heapUsedAfterGcBytes" : 733703728,
+  "rows" : 100000000,
+  "rowsOk" : true
+}

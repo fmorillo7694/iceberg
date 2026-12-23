@@ -1,0 +1,9 @@
+# 100M hybrid matrix. H2 cache per subtask 5M/500k/50k = 10M/1M/100k total (10%/1%/0.1%); H1 last.
+s3 H2-100M-c10pct-zipf 100000000 iceberg-record-index-cached false 1000 5000000 zipf 2 50000
+s3 H2-100M-c1pct-zipf 100000000 iceberg-record-index-cached false 1000 500000 zipf 2 50000
+s3 H2-100M-c01pct-zipf 100000000 iceberg-record-index-cached false 1000 50000 zipf 2 50000
+s3 H2-100M-c10pct-uni 100000000 iceberg-record-index-cached false 1000 5000000 uniform 2 50000
+s3 H2-100M-c1pct-uni 100000000 iceberg-record-index-cached false 1000 500000 uniform 2 50000
+s3 H2-100M-c01pct-uni 100000000 iceberg-record-index-cached false 1000 50000 uniform 2 50000
+s3 H1-100M-zipf 100000000 index-dv-write-through false 1000 500000 zipf 2 50000
+s3 H1-100M-uni 100000000 index-dv-write-through false 1000 500000 uniform 2 50000

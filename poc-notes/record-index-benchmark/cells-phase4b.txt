@@ -1,0 +1,5 @@
+# reruns of the 100M H2 cells that hit the 1 h test timeout; uniform cells skip the warm phase
+s3 H2-100M-c01pct-zipf 100000000 iceberg-record-index-cached false 1000 50000 zipf 2 50000
+s3 H2-100M-c10pct-uni 100000000 iceberg-record-index-cached false 1000 5000000 uniform 2 50000
+s3 H2-100M-c1pct-uni 100000000 iceberg-record-index-cached false 1000 500000 uniform 2 50000
+s3 H2-100M-c01pct-uni 100000000 iceberg-record-index-cached false 1000 50000 uniform 2 50000

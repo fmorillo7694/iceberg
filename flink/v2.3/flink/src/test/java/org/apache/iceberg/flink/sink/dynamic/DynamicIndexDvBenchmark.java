@@ -108,7 +108,7 @@ import org.junit.jupiter.api.io.TempDir;
  * POC: rough numbers for the dynamic sink's index-dv mode on RocksDB. Runs only when its
  * environment variables are set; laptop numbers.
  */
-@Timeout(value = 3600)
+@Timeout(value = 10800)
 class DynamicIndexDvBenchmark {
   @RegisterExtension
   static final HadoopCatalogExtension CATALOG_EXTENSION =
@@ -306,13 +306,17 @@ class DynamicIndexDvBenchmark {
     String distribution = System.getenv().getOrDefault("RIB_DIST", "uniform");
     double zipfAlpha = Double.parseDouble(System.getenv().getOrDefault("RIB_ZIPF_ALPHA", "1.0"));
     int phases = Integer.parseInt(System.getenv().getOrDefault("RIB_PHASES", "2"));
+    long warmOps = Long.parseLong(System.getenv().getOrDefault("RIB_WARM_OPS", "0"));
     long cacheTtlMs = Long.parseLong(System.getenv().getOrDefault("RIB_CACHE_TTL_MS", "600000"));
     long checkpointTimeoutMin =
         Long.parseLong(System.getenv().getOrDefault("RIB_CKPT_TIMEOUT_MIN", "25"));
     // RIB_UPDATES caps the upserts per phase, for stores whose lookups cost milliseconds each
     int updates =
-        Math.min(keys / 10, Integer.parseInt(System.getenv().getOrDefault("RIB_UPDATES", "-1")) < 0
-            ? Integer.MAX_VALUE : Integer.parseInt(System.getenv("RIB_UPDATES")));
+        Math.min(
+            keys / 10,
+            Integer.parseInt(System.getenv().getOrDefault("RIB_UPDATES", "-1")) < 0
+                ? Integer.MAX_VALUE
+                : Integer.parseInt(System.getenv("RIB_UPDATES")));
 
     long loadStart = System.nanoTime();
     load("bench_0", keys);
@@ -337,7 +341,7 @@ class DynamicIndexDvBenchmark {
     DynamicIcebergSink.forInput(
             env.addSource(
                     new RecordIndexUpserts(
-                        "bench_0", keys, updates, hotFraction, hotKeys, phases, zipf),
+                        "bench_0", keys, updates, hotFraction, hotKeys, phases, zipf, warmOps),
                     INPUT_TYPE)
                 .uid("source")
                 .setParallelism(1))
@@ -410,6 +414,7 @@ class DynamicIndexDvBenchmark {
     result.put("distribution", distribution);
     result.put("zipfAlpha", zipf != null ? zipfAlpha : 0);
     result.put("cacheTtlMs", cacheTtlMs);
+    result.put("warmOps", warmOps);
     for (int phase = 0; phase < phases; phase++) {
       String name = phase == 0 ? "random" : "clustered";
       long drain = RecordIndexUpserts.DRAIN_MILLIS.get(phase);
@@ -609,6 +614,7 @@ class DynamicIndexDvBenchmark {
     private final double hotFraction;
     private final int hotKeys;
     private final int phases;
+    private final long warmOps;
     private final ZipfianGenerator zipf;
     private final AtomicInteger completedCheckpoints = new AtomicInteger();
     private final AtomicLong lastCheckpoint = new AtomicLong();
@@ -621,7 +627,9 @@ class DynamicIndexDvBenchmark {
         double hotFraction,
         int hotKeys,
         int phases,
-        ZipfianGenerator zipf) {
+        ZipfianGenerator zipf,
+        long warmOps) {
+      this.warmOps = warmOps;
       this.phases = phases;
       this.zipf = zipf;
       this.table = table;
@@ -664,8 +672,27 @@ class DynamicIndexDvBenchmark {
       }
 
       awaitCheckpoints(2);
-      FIRST_UPDATE_CHECKPOINT.set(lastCheckpoint.get());
       Random random = new Random(keys);
+      RecordIndexMetrics.reset();
+      long warmed = 0;
+      while (warmed < warmOps && running) {
+        int batch = (int) Math.min(25_000, warmOps - warmed);
+        synchronized (ctx.getCheckpointLock()) {
+          for (int i = 0; i < batch; i++) {
+            int id = zipf != null ? (int) zipf.next(random) : random.nextInt(keys);
+            ctx.collect(Row.ofKind(RowKind.UPDATE_AFTER, table, id, "w-" + (warmed + i), 1));
+          }
+        }
+
+        warmed += batch;
+        while (running && RecordIndexMetrics.GETS.sum() < warmed) {
+          Thread.sleep(1);
+        }
+
+        awaitCheckpoints(2);
+      }
+
+      FIRST_UPDATE_CHECKPOINT.set(lastCheckpoint.get());
       for (int phase = 0; phase < phases && running; phase++) {
         if (phase == 0) {
           BOOTSTRAP_S3.putAll(s3Metrics());
@@ -685,9 +712,7 @@ class DynamicIndexDvBenchmark {
               if (phase == 1) {
                 id = keys / 2 - updates / 2 + seq;
               } else if (zipf != null) {
-                // the hottest ranks are the keys the bootstrap indexes last, so a bounded cache
-                // that the bootstrap fills holds them: the converged steady state of the cache
-                id = keys - 1 - (int) zipf.next(random);
+                id = (int) zipf.next(random);
               } else if (hotFraction > 0 && random.nextDouble() < hotFraction) {
                 id = random.nextInt(hotKeys);
               } else {

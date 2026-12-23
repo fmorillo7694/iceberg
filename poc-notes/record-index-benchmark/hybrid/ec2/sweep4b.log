@@ -1,0 +1,9 @@
+18:17:45 start H2-100M-c01pct-zipf (free 93 GB)
+19:18:46 end H2-100M-c01pct-zipf exit 0
+19:18:46 start H2-100M-c10pct-uni (free 93 GB)
+20:03:24 end H2-100M-c10pct-uni exit 0
+20:03:24 start H2-100M-c1pct-uni (free 93 GB)
+20:45:52 end H2-100M-c1pct-uni exit 0
+20:45:52 start H2-100M-c01pct-uni (free 93 GB)
+21:27:18 end H2-100M-c01pct-uni exit 0
+sweep done
