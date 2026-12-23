@@ -1,0 +1,9 @@
+23:55:46 start local (free 21 GB)
+23:56:20 end A-10000000-nodv-u50k exit 0
+23:56:20 start local (free 21 GB)
+23:56:52 end A-10000000-dv-u50k exit 0
+23:56:53 start s3 (free 21 GB)
+00:40:38 end B-10000000-nodv-u50k exit 0
+00:40:38 start s3 (free 22 GB)
+01:05:53 end C-10000000-hot99-u50k exit 1
+01:05:53 start s3 (free 22 GB)

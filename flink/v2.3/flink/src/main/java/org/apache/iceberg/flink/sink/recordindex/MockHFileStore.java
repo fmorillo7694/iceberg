@@ -646,8 +646,21 @@ class MockHFileStore implements RecordIndexStore {
   }
 
   private void readAll(ShardFile file, SortedMap<byte[], long[]> into) throws IOException {
-    for (int blockIndex = 0; blockIndex < file.firstKeys.length; blockIndex++) {
-      byte[] block = readBlock(file, blockIndex);
+    int blocks = file.firstKeys.length;
+    if (blocks == 0) {
+      return;
+    }
+
+    // a scan reads the data blocks as one range, one GET on an object store
+    long start = file.offsets[0];
+    byte[] data = new byte[(int) (file.offsets[blocks - 1] + file.lengths[blocks - 1] - start)];
+    readRange(reader(file.path), start, data);
+    for (int blockIndex = 0; blockIndex < blocks; blockIndex++) {
+      byte[] block =
+          Arrays.copyOfRange(
+              data,
+              (int) (file.offsets[blockIndex] - start),
+              (int) (file.offsets[blockIndex] - start) + file.lengths[blockIndex]);
       int[] pos = {0};
       byte[] previous = new byte[0];
       while (pos[0] < block.length) {

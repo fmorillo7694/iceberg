@@ -1,0 +1,159 @@
+{
+  "label" : "s3/C-10000000-hot90-u50k",
+  "mode" : "iceberg-record-index-cached",
+  "dvPointer" : false,
+  "keys" : 10000000,
+  "updatesPerPhase" : 50000,
+  "shards" : 100,
+  "cacheSize" : 500000,
+  "hotFraction" : 0.9,
+  "hotKeys" : 10000,
+  "loadMs" : 9962,
+  "bootstrapMsMaxSubtask" : 161000,
+  "bootstrappedKeys" : 10000000,
+  "randomDrainMs" : 103786,
+  "randomPerS" : 481,
+  "randomPhaseMs" : 121485,
+  "random" : {
+    "getNsP50" : 1440,
+    "getNsP99" : 51380224,
+    "getNsP999" : 90177536,
+    "putNsP50" : 164,
+    "putNsP99" : 1632,
+    "snapshotNsP50" : 352256,
+    "snapshotNsP99" : 8858370048,
+    "snapshots" : 10,
+    "getNsCdf" : {
+      "0.01" : 592,
+      "0.05" : 784,
+      "0.1" : 880,
+      "0.25" : 1056,
+      "0.5" : 1440,
+      "0.75" : 2240,
+      "0.9" : 5248,
+      "0.95" : 42991616,
+      "0.99" : 51380224,
+      "0.995" : 55574528,
+      "0.999" : 90177536,
+      "0.9999" : 119537664
+    },
+    "s3Requests" : {
+      "GetObject" : 4499,
+      "HeadObject" : 400,
+      "PutObject" : 400
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 18419190,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 423177
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 45567,
+    "cacheMisses" : 4433,
+    "bufferHits" : 0,
+    "filesProbed" : 4499,
+    "bloomSkips" : 8745,
+    "blockReads" : 4499,
+    "blockReadBytes" : 18347206,
+    "filesWritten" : 400,
+    "bytesWritten" : 405977,
+    "compactions" : 0,
+    "specRewriteBytes" : 245216805,
+    "cacheHitRate" : 0.91134
+  },
+  "clusteredDrainMs" : 1175216,
+  "clusteredPerS" : 42,
+  "clusteredPhaseMs" : 1193594,
+  "clustered" : {
+    "getNsP50" : 45088768,
+    "getNsP99" : 98566144,
+    "getNsP999" : 138412032,
+    "putNsP50" : 1008,
+    "putNsP99" : 3776,
+    "snapshotNsP50" : 335872,
+    "snapshotNsP99" : 9395240960,
+    "snapshots" : 13,
+    "getNsCdf" : {
+      "0.01" : 34603008,
+      "0.05" : 36700160,
+      "0.1" : 38797312,
+      "0.25" : 40894464,
+      "0.5" : 45088768,
+      "0.75" : 47185920,
+      "0.9" : 51380224,
+      "0.95" : 57671680,
+      "0.99" : 98566144,
+      "0.995" : 106954752,
+      "0.999" : 138412032,
+      "0.9999" : 180355072
+    },
+    "s3Requests" : {
+      "GetObject" : 51557,
+      "HeadObject" : 400,
+      "PutObject" : 400
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 208319852,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 746815
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 14,
+    "cacheMisses" : 49986,
+    "bufferHits" : 0,
+    "filesProbed" : 51570,
+    "bloomSkips" : 197981,
+    "blockReads" : 51557,
+    "blockReadBytes" : 207494940,
+    "filesWritten" : 400,
+    "bytesWritten" : 729615,
+    "compactions" : 0,
+    "specRewriteBytes" : 246190092,
+    "cacheHitRate" : 2.8E-4
+  },
+  "s3Bucket" : "s3://fi-v4-index-bench-20261222-2150-0973/record-index/C-10000000-hot90-u50k",
+  "s3BootstrapAndWarm" : {
+    "s3BytesReceived" : {
+      "GetObject" : 140432282,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 235371515
+    },
+    "s3Requests" : {
+      "GetObject" : 11843,
+      "HeadObject" : 2300,
+      "PutObject" : 2300
+    }
+  },
+  "checkpointsDuringUpdates" : 16,
+  "checkpointMsP50" : 141,
+  "checkpointMsP99" : 599958,
+  "checkpointMsMax" : 599958,
+  "checkpointMaxIncrementalBytes" : 326192,
+  "nativeSavepointMs" : 143,
+  "nativeSavepointBytes" : 366960,
+  "recordIndexFileBytes" : 123642269,
+  "recordIndexFileEntries" : 10082900,
+  "indexBytesPerKey" : 12.4009229,
+  "recordIndexFileBytesPerKey" : 12.3642269,
+  "savepointBytesPerKey" : 0.036696,
+  "heapUsedAfterGcBytes" : 298725216,
+  "rows" : 10000000,
+  "rowsOk" : true
+}

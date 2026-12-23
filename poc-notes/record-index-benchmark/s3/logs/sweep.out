@@ -1,0 +1,15 @@
+01:09:58 start C-10000000-hot99-u50k (free 21 GB)
+01:39:00 end C-10000000-hot99-u50k exit 0
+01:39:00 start C-10000000-hot95-u50k (free 22 GB)
+02:07:03 end C-10000000-hot95-u50k exit 0
+02:07:03 start C-10000000-hot90-u50k (free 23 GB)
+02:35:50 end C-10000000-hot90-u50k exit 0
+02:35:50 start C-10000000-hot50-u50k (free 23 GB)
+03:11:38 end C-10000000-hot50-u50k exit 0
+03:11:38 start C-10000000-nodv-u50k (free 27 GB)
+03:52:42 end C-10000000-nodv-u50k exit 0
+03:52:42 start B-10000000-dv-u50k (free 27 GB)
+04:35:41 end B-10000000-dv-u50k exit 0
+04:35:41 start C-10000000-hot90-dv-u50k (free 27 GB)
+05:04:31 end C-10000000-hot90-dv-u50k exit 0
+sweep done

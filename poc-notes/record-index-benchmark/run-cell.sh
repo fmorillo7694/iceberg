@@ -1,5 +1,6 @@
 #!/bin/zsh
 # POC: one cell of the record index benchmark (DynamicIndexDvBenchmark.recordIndex), in-JVM.
+# env RIB_UPDATES caps upserts per phase (default keys/10)
 # usage: run-cell.sh LABEL KEYS MODE DV SHARDS [CACHE_PER_SUBTASK] [HOT_FRACTION] [HOT_KEYS]
 # MODE: index-dv (A) | iceberg-record-index (B) | iceberg-record-index-cached (C)
 # Writes flink/v2.3/flink/build/reports/record-index-benchmark/LABEL.json. --rerun is required:
