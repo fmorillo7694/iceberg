@@ -1,0 +1,3 @@
+# 100M reference points: A local (the ceiling) and B on S3 (the floor), 1000 shards, 50k upserts/phase
+local A-100M-nodv 100000000 index-dv false 1000 500000 uniform 2 50000
+s3 B-100M-nodv 100000000 iceberg-record-index false 1000 500000 uniform 2 50000
