@@ -1,0 +1,14 @@
+Wed Dec 23 05:05:31 CET 2026
+bucket fi-v4-index-bench-20261222-2150-0973
+
+Total Objects: 50982
+   Total Size: 2798470669
+{
+    "RequestCharged": null,
+    "Prefix": ""
+}
+bucket-deleted
+--- aws s3 ls | grep fi-v4:
+(no fi-v4 buckets)
+aws: [ERROR]: An error occurred (404) when calling the HeadBucket operation: Not Found
+Wed Dec 23 05:09:24 CET 2026
