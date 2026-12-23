@@ -1,0 +1,13 @@
+08:49:04 start H1-10M-nodv-uni (free 93 GB)
+08:50:23 end H1-10M-nodv-uni exit 0
+08:50:23 start H1-10M-nodv-zipf (free 93 GB)
+08:51:45 end H1-10M-nodv-zipf exit 0
+08:51:45 start H1-10M-dv-uni (free 93 GB)
+08:53:06 end H1-10M-dv-uni exit 0
+08:53:06 start H1-10M-dv-zipf (free 93 GB)
+08:54:29 end H1-10M-dv-zipf exit 0
+08:54:29 start H2-10M-nodv-uni (free 93 GB)
+09:09:34 end H2-10M-nodv-uni exit 0
+09:09:34 start H2-10M-nodv-zipf (free 93 GB)
+09:26:12 end H2-10M-nodv-zipf exit 0
+09:26:12 start H2-10M-dv-uni (free 93 GB)

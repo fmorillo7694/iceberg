@@ -1,0 +1,162 @@
+{
+  "label" : "s3/H2-10M-nodv-zipf",
+  "mode" : "iceberg-record-index-cached",
+  "dvPointer" : false,
+  "keys" : 10000000,
+  "updatesPerPhase" : 50000,
+  "shards" : 100,
+  "cacheSize" : 500000,
+  "hotFraction" : 0.0,
+  "hotKeys" : 0,
+  "loadMs" : 7055,
+  "bootstrapMsMaxSubtask" : 32727,
+  "bootstrappedKeys" : 10000000,
+  "distribution" : "zipf",
+  "zipfAlpha" : 1.0,
+  "cacheTtlMs" : 600000,
+  "randomDrainMs" : 306682,
+  "randomPerS" : 163,
+  "randomPhaseMs" : 320178,
+  "random" : {
+    "getNsP50" : 14942208,
+    "getNsP99" : 34603008,
+    "getNsP999" : 57671680,
+    "putNsP50" : 344,
+    "putNsP99" : 880,
+    "snapshotNsP50" : 704512,
+    "snapshotNsP99" : 6845104128,
+    "snapshots" : 8,
+    "getNsCdf" : {
+      "0.01" : 264,
+      "0.05" : 752,
+      "0.1" : 880,
+      "0.25" : 1632,
+      "0.5" : 14942208,
+      "0.75" : 23592960,
+      "0.9" : 26738688,
+      "0.95" : 29884416,
+      "0.99" : 34603008,
+      "0.995" : 40894464,
+      "0.999" : 57671680,
+      "0.9999" : 102760448
+    },
+    "s3Requests" : {
+      "GetObject" : 25659,
+      "HeadObject" : 400,
+      "PutObject" : 400
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 104989462,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 472743
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 24528,
+    "cacheMisses" : 25472,
+    "bufferHits" : 0,
+    "filesProbed" : 25660,
+    "bloomSkips" : 24271,
+    "blockReads" : 25659,
+    "blockReadBytes" : 104578918,
+    "filesWritten" : 400,
+    "bytesWritten" : 455543,
+    "compactions" : 0,
+    "specRewriteBytes" : 243067342,
+    "cacheHitRate" : 0.49056
+  },
+  "clusteredDrainMs" : 612564,
+  "clusteredPerS" : 81,
+  "clusteredPhaseMs" : 622968,
+  "clustered" : {
+    "getNsP50" : 22544384,
+    "getNsP99" : 49283072,
+    "getNsP999" : 98566144,
+    "putNsP50" : 424,
+    "putNsP99" : 1760,
+    "snapshotNsP50" : 704512,
+    "snapshotNsP99" : 6308233216,
+    "snapshots" : 14,
+    "getNsCdf" : {
+      "0.01" : 13893632,
+      "0.05" : 15990784,
+      "0.1" : 17301504,
+      "0.25" : 20447232,
+      "0.5" : 22544384,
+      "0.75" : 25690112,
+      "0.9" : 29884416,
+      "0.95" : 31981568,
+      "0.99" : 49283072,
+      "0.995" : 53477376,
+      "0.999" : 98566144,
+      "0.9999" : 115343360
+    },
+    "s3Requests" : {
+      "GetObject" : 51161,
+      "HeadObject" : 400,
+      "PutObject" : 400
+    },
+    "s3BytesReceived" : {
+      "GetObject" : 206770741,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 729126
+    },
+    "gets" : 50000,
+    "found" : 50000,
+    "cacheHits" : 27,
+    "cacheMisses" : 49973,
+    "bufferHits" : 0,
+    "filesProbed" : 51177,
+    "bloomSkips" : 149223,
+    "blockReads" : 51161,
+    "blockReadBytes" : 205952165,
+    "filesWritten" : 400,
+    "bytesWritten" : 711926,
+    "compactions" : 0,
+    "specRewriteBytes" : 244105654,
+    "cacheHitRate" : 5.4E-4
+  },
+  "s3Bucket" : "s3://fi-v4-hybrid-bench-20261223-0911-62ce/record-index/H2-10M-nodv-zipf",
+  "s3BootstrapAndWarm" : {
+    "s3BytesReceived" : {
+      "GetObject" : 139956,
+      "HeadObject" : 0,
+      "PutObject" : 0
+    },
+    "s3BytesSent" : {
+      "GetObject" : 0,
+      "HeadObject" : 0,
+      "PutObject" : 121439797
+    },
+    "s3Requests" : {
+      "GetObject" : 34,
+      "HeadObject" : 300,
+      "PutObject" : 300
+    }
+  },
+  "checkpointsDuringUpdates" : 64,
+  "checkpointMsP50" : 8,
+  "checkpointMsP99" : 312562,
+  "checkpointMsMax" : 312562,
+  "checkpointMaxIncrementalBytes" : 274406,
+  "nativeSavepointMs" : 23,
+  "nativeSavepointBytes" : 312635,
+  "recordIndexFileBytes" : 122586766,
+  "recordIndexFileEntries" : 10078524,
+  "indexBytesPerKey" : 12.2899401,
+  "recordIndexFileBytesPerKey" : 12.2586766,
+  "savepointBytesPerKey" : 0.0312635,
+  "heapUsedAfterGcBytes" : 628967992,
+  "rows" : 10000000,
+  "rowsOk" : true
+}

@@ -1,0 +1,9 @@
+09:36:03 start H2-10M-nodv-uni (free 93 GB)
+09:56:17 end H2-10M-nodv-uni exit 0
+09:56:17 start H2-10M-nodv-zipf (free 93 GB)
+10:12:30 end H2-10M-nodv-zipf exit 0
+10:12:30 start H2-10M-dv-uni (free 93 GB)
+10:32:31 end H2-10M-dv-uni exit 0
+10:32:31 start H2-10M-dv-zipf (free 93 GB)
+10:48:40 end H2-10M-dv-zipf exit 0
+sweep done
