@@ -79,7 +79,10 @@ class MockHFileStore implements RecordIndexStore {
   private static final Logger LOG = LoggerFactory.getLogger(MockHFileStore.class);
   // the RocksDB default block size, so A and B read blocks of the same size
   static final int BLOCK_SIZE = 4 * 1024;
-  static final int MAX_BUFFERED = 500_000;
+  // shortcut: environment knob so a 100M bootstrap writes few large files, a table property if the
+  // record index leaves the POC
+  static final int MAX_BUFFERED =
+      Integer.parseInt(System.getenv().getOrDefault("RECORD_INDEX_MAX_BUFFERED", "500000"));
   static final int COMPACT_AFTER_FILES = 8;
 
   private static final int MAGIC = 0x52494458;

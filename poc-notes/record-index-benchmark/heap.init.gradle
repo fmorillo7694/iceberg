@@ -1,0 +1,9 @@
+// POC: RIB_HEAP (for example 6g) overrides the test JVM heap of the benchmark cells.
+gradle.projectsEvaluated {
+  def heap = System.getenv('RIB_HEAP')
+  if (heap) {
+    allprojects {
+      tasks.withType(Test).configureEach { maxHeapSize = heap }
+    }
+  }
+}

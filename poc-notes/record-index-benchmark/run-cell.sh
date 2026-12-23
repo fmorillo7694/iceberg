@@ -7,6 +7,6 @@
 # environment variables are not task inputs, so without it Gradle may reuse another cell's result.
 export RIB_LABEL=$1 RIB_KEYS=$2 RIB_MODE=$3 RIB_DV=$4 RIB_SHARDS=$5
 export RIB_CACHE_SIZE=${6:-500000} RIB_HOT_FRACTION=${7:-0} RIB_HOT_KEYS=${8:-100000}
-./gradlew -DflinkVersions=2.3 -DsparkVersions= -DkafkaVersions= --max-workers=2 --no-build-cache \
+./gradlew -I poc-notes/record-index-benchmark/heap.init.gradle -DflinkVersions=2.3 -DsparkVersions= -DkafkaVersions= --max-workers=2 --no-build-cache \
   :iceberg-flink:iceberg-flink-2.3:test --rerun \
   --tests "org.apache.iceberg.flink.sink.dynamic.DynamicIndexDvBenchmark.recordIndex"

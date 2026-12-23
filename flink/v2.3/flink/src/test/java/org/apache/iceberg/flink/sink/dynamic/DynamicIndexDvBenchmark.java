@@ -303,6 +303,12 @@ class DynamicIndexDvBenchmark {
     String label =
         System.getenv()
             .getOrDefault("RIB_LABEL", mode + "-" + keys + (dvPointer ? "-dv" : "-nodv"));
+    String distribution = System.getenv().getOrDefault("RIB_DIST", "uniform");
+    double zipfAlpha = Double.parseDouble(System.getenv().getOrDefault("RIB_ZIPF_ALPHA", "1.0"));
+    int phases = Integer.parseInt(System.getenv().getOrDefault("RIB_PHASES", "2"));
+    long cacheTtlMs = Long.parseLong(System.getenv().getOrDefault("RIB_CACHE_TTL_MS", "600000"));
+    long checkpointTimeoutMin =
+        Long.parseLong(System.getenv().getOrDefault("RIB_CKPT_TIMEOUT_MIN", "25"));
     // RIB_UPDATES caps the upserts per phase, for stores whose lookups cost milliseconds each
     int updates =
         Math.min(keys / 10, Integer.parseInt(System.getenv().getOrDefault("RIB_UPDATES", "-1")) < 0
@@ -311,6 +317,8 @@ class DynamicIndexDvBenchmark {
     long loadStart = System.nanoTime();
     load("bench_0", keys);
     long loadMillis = (System.nanoTime() - loadStart) / 1_000_000;
+    ZipfianGenerator zipf =
+        "zipf".equals(distribution) ? new ZipfianGenerator(keys, zipfAlpha) : null;
     RecordIndexUpserts.reset();
     RecordIndexMetrics.reset();
     RecordIndexMetrics.resetStores();
@@ -322,13 +330,14 @@ class DynamicIndexDvBenchmark {
     env.setMaxParallelism(MAX_PARALLELISM);
     env.enableCheckpointing(1000L);
     // a slow bootstrap holds the first barrier; measure it instead of failing, and never restart
-    env.getCheckpointConfig().setCheckpointTimeout(TimeUnit.MINUTES.toMillis(25));
+    env.getCheckpointConfig().setCheckpointTimeout(TimeUnit.MINUTES.toMillis(checkpointTimeoutMin));
     env.configure(
         new Configuration().set(RestartStrategyOptions.RESTART_STRATEGY, "none"),
         DynamicIndexDvBenchmark.class.getClassLoader());
     DynamicIcebergSink.forInput(
             env.addSource(
-                    new RecordIndexUpserts("bench_0", keys, updates, hotFraction, hotKeys),
+                    new RecordIndexUpserts(
+                        "bench_0", keys, updates, hotFraction, hotKeys, phases, zipf),
                     INPUT_TYPE)
                 .uid("source")
                 .setParallelism(1))
@@ -341,6 +350,7 @@ class DynamicIndexDvBenchmark {
         .set(FlinkWriteOptions.UPSERT_RECORD_INDEX_DV_POINTER.key(), String.valueOf(dvPointer))
         .set(FlinkWriteOptions.UPSERT_RECORD_INDEX_SHARDS.key(), shards)
         .set(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_SIZE.key(), cacheSize)
+        .set(FlinkWriteOptions.UPSERT_RECORD_INDEX_CACHE_TTL_MS.key(), String.valueOf(cacheTtlMs))
         .append();
     JobClient job = env.executeAsync("record index benchmark " + label);
     while (!RecordIndexUpserts.EMITTED_ALL.get()) {
@@ -397,7 +407,10 @@ class DynamicIndexDvBenchmark {
     result.put("loadMs", loadMillis);
     result.put("bootstrapMsMaxSubtask", DynamicIndexDvDataWriter.BOOTSTRAP_MILLIS.get());
     result.put("bootstrappedKeys", DynamicIndexDvDataWriter.BOOTSTRAPPED_KEYS.get());
-    for (int phase = 0; phase < 2; phase++) {
+    result.put("distribution", distribution);
+    result.put("zipfAlpha", zipf != null ? zipfAlpha : 0);
+    result.put("cacheTtlMs", cacheTtlMs);
+    for (int phase = 0; phase < phases; phase++) {
       String name = phase == 0 ? "random" : "clustered";
       long drain = RecordIndexUpserts.DRAIN_MILLIS.get(phase);
       result.put(name + "DrainMs", drain);
@@ -595,11 +608,22 @@ class DynamicIndexDvBenchmark {
     private final int updates;
     private final double hotFraction;
     private final int hotKeys;
+    private final int phases;
+    private final ZipfianGenerator zipf;
     private final AtomicInteger completedCheckpoints = new AtomicInteger();
     private final AtomicLong lastCheckpoint = new AtomicLong();
     private volatile boolean running = true;
 
-    RecordIndexUpserts(String table, int keys, int updates, double hotFraction, int hotKeys) {
+    RecordIndexUpserts(
+        String table,
+        int keys,
+        int updates,
+        double hotFraction,
+        int hotKeys,
+        int phases,
+        ZipfianGenerator zipf) {
+      this.phases = phases;
+      this.zipf = zipf;
       this.table = table;
       this.keys = keys;
       this.updates = updates;
@@ -642,7 +666,7 @@ class DynamicIndexDvBenchmark {
       awaitCheckpoints(2);
       FIRST_UPDATE_CHECKPOINT.set(lastCheckpoint.get());
       Random random = new Random(keys);
-      for (int phase = 0; phase < 2 && running; phase++) {
+      for (int phase = 0; phase < phases && running; phase++) {
         if (phase == 0) {
           BOOTSTRAP_S3.putAll(s3Metrics());
         }
@@ -660,6 +684,10 @@ class DynamicIndexDvBenchmark {
               int id;
               if (phase == 1) {
                 id = keys / 2 - updates / 2 + seq;
+              } else if (zipf != null) {
+                // the hottest ranks are the keys the bootstrap indexes last, so a bounded cache
+                // that the bootstrap fills holds them: the converged steady state of the cache
+                id = keys - 1 - (int) zipf.next(random);
               } else if (hotFraction > 0 && random.nextDouble() < hotFraction) {
                 id = random.nextInt(hotKeys);
               } else {

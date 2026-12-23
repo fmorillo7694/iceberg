@@ -11,6 +11,6 @@ export AWS_REGION=${RIB_S3_REGION:-eu-west-3}
 export RECORD_INDEX_LOCATION=s3://${RIB_S3_BUCKET:?}/${RIB_S3_PREFIX:-record-index}/$1
 export RECORD_INDEX_IO_IMPL=org.apache.iceberg.flink.sink.recordindex.BenchS3FileIO
 [[ -n "$RIB_S3_CRED_COMMAND" ]] && export RECORD_INDEX_CRED_COMMAND=$RIB_S3_CRED_COMMAND
-./gradlew -DflinkVersions=2.3 -DsparkVersions= -DkafkaVersions= --max-workers=2 --no-build-cache \
+./gradlew -I poc-notes/record-index-benchmark/heap.init.gradle -DflinkVersions=2.3 -DsparkVersions= -DkafkaVersions= --max-workers=2 --no-build-cache \
   :iceberg-flink:iceberg-flink-2.3:test --rerun \
   --tests "org.apache.iceberg.flink.sink.dynamic.DynamicIndexDvBenchmark.recordIndex"

@@ -40,7 +40,8 @@ public final class RecordIndexStores {
   public enum Kind {
     FLINK_STATE("index-dv"),
     ICEBERG_RECORD_INDEX("iceberg-record-index"),
-    ICEBERG_RECORD_INDEX_CACHED("iceberg-record-index-cached");
+    ICEBERG_RECORD_INDEX_CACHED("iceberg-record-index-cached"),
+    FLINK_STATE_WRITE_THROUGH("index-dv-write-through");
 
     private final String mode;
 
@@ -139,6 +140,11 @@ public final class RecordIndexStores {
                   fileStore(config, context, stateName, taskInfo, pathOf, idOf),
                   config.cacheSize,
                   config.cacheTtlMillis);
+          case FLINK_STATE_WRITE_THROUGH ->
+              new WriteThroughRecordIndexStore(
+                  new FlinkKeyedStateStore(
+                      context.getKeyedStateStore(), backend, stateName, config.dvPointer),
+                  fileStore(config, context, stateName, taskInfo, pathOf, idOf));
         };
     return new TimedRecordIndexStore(store);
   }
