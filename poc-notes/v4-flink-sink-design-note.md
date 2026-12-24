@@ -1,8 +1,62 @@
 # Flink sink for Iceberg V4: upserts without equality deletes, and checkpoint-safe file completion
 
-Status: DRAFT for author review. Not posted anywhere. Sources checked 2026-11-12 against `apache/iceberg` main at
-`acea99d28` (code links pin that commit). Claims marked **[assumption]** have not been checked against code
-or a discussion. Claims marked **[verify]** need a test or someone who knows the area to confirm them.
+Status: DRAFT for author review. Not posted anywhere. Original body checked 2026-11-12 against `apache/iceberg`
+main at `acea99d28` (code links pin that commit). Claims marked **[assumption]** have not been checked against
+code or a discussion. Claims marked **[verify]** need a test or someone who knows the area to confirm them.
+**Updated 2026-12-24 with the hybrid write-through architecture** -- see the update section below. The concise
+pitch in `v4-flink-upsert-proposal.md` carries the current design; sections 4.1 onward are the earlier
+Flink-state-only sketch and remain as reference.
+
+## Update 2026-12-24: hybrid write-through architecture
+
+Three benchmarks ran between 2026-12-22 and 2026-12-24. They converged on a design different from the
+Flink-state-only sketch in section 4.1. The concise proposal (`v4-flink-upsert-proposal.md`) is the current
+source of truth; this section records what moved and why, so a reader of the sections below knows which parts
+are historical.
+
+Three benchmarks, each with its own report in `poc-notes/`:
+
+- **`2026-12-24-v4-record-index-benchmark.md`** (local 10M, laptop). Compared the Flink-state index (A), a
+  shared Iceberg-metadata record index with no cache (B), and a cache over B (C). On local disk B keeps up
+  with A (209k vs 200k random upserts/s) and C at 99 % hits is fastest (480k/s). The DV-pointer-in-entry idea
+  was rejected: for V3 DVs the row's offset equals its position, so the pointer costs 5-7 B/key and buys
+  nothing.
+- **`2026-12-23-v4-record-index-benchmark-s3.md`** (10M, laptop -> S3 eu-west-3, 45 ms GET). Flipped the
+  picture: C never caught A at any measured hit rate (99.2 % hits still 15x slower than A). A cache cannot
+  carry the hot path when a miss is one 45 ms GET. B on S3 was ~5000x slower than B on local disk. The
+  shared index has to be a coordination and persistence layer, not the direct read path.
+- **`2026-12-23-v4-record-index-hybrid-100m.md`** (100M, EC2 r6i.xlarge in `eu-west-3`, same-region S3 at
+  23 ms GET through a VPC interface endpoint). The hybrid that resolves the conflict: full Flink state for
+  reads **plus** write-through to the shared index at every commit. H1 = full state + write-through did
+  13,835 random upserts/s on Zipfian traffic at 100M, *faster* than A on the same machine (9,665/s), with
+  zero S3 reads on the hot path. H2 = bounded cache + write-through got 610, 302, 155 upserts/s at 10 %,
+  1 %, 0.1 % of keys cached; it is the fallback for jobs that cannot hold full state, not the primary mode.
+
+Design shifts the earlier sections do not yet reflect:
+
+1. **The index is in two places, not one.** A performance cache in Flink keyed state (full by default, bounded
+   as a fallback) *plus* a shared record index on the table, written at the commit boundary. Section 4.1
+   describes only the Flink-state half.
+2. **The shared index is mandatory in v1.** Even if Spark and Trino don't consume it in the first release, the
+   writer writes it. This gives the cross-engine integration a stable attach point and matches the direction
+   of pvary's spec PR #16961. The old write-up had the shared index as a "nice to have" (section 4.5 and the
+   phased plan).
+3. **Commit cost is explicit and bounded.** At 1,000 shards and parallelism 2, a full commit flush is about
+   2,000 PUTs plus 2,000 HEADs -- about $0.011 per commit at `eu-west-3` list price, or about $460 per month
+   per writer job at one commit per minute. This is an upper bound: the delta variant only writes dirty shards.
+4. **The failed alternative is now in the record.** Reading the shared index directly on the hot path, with an
+   in-engine cache, was measured and does not keep up on S3. The latency model (one miss -> one 23 ms serial
+   GET, so two subtasks do ~85 misses/s) matched every H2 cell within 14 %. Matching H1's Zipfian throughput
+   needs ~99.4 % hits on a 5 ms GET, which LRU does not reach at any cache size short of the whole key set.
+5. **Measurement caveats to carry forward.** Everything above is from in-JVM MiniCluster at parallelism 2. No
+   real Spark or Trino client read the shared index in these runs. GET latency of 23 ms p50 is through a VPC
+   interface endpoint, not a plain regional endpoint. 100M cells used 50k upserts per phase and 1,000 shards;
+   larger phase sizes would amortise commit flushes differently.
+
+Sections 1-3 (motivation, goals, and the current design's problems) are still accurate. Sections 4.1 onward
+are the Flink-state-only sketch and should be read as historical context, superseded by the proposal file for
+the architecture and by the three benchmark reports for the numbers. The POC iteration reports at the end of
+this file are the local-10M evidence that led into the Dec 22-24 benchmark trilogy.
 
 ## 1. Motivation
 
